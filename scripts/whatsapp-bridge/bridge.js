@@ -234,6 +234,9 @@ function rememberSentId(id) {
 
 let sock = null;
 let connectionState = 'disconnected';
+// Latest pairing QR string (from the Baileys connection.update `qr` event),
+// retained so `GET /qr` can serve it to a remote admin/dashboard. null once paired.
+let currentQr = null;
 
 async function startSocket() {
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
@@ -262,6 +265,7 @@ async function startSocket() {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      currentQr = qr;
       console.log('\n📱 Scan this QR code with WhatsApp on your phone:\n');
       qrcode.generate(qr, { small: true });
       console.log('\nWaiting for scan...\n');
@@ -285,6 +289,7 @@ async function startSocket() {
       }
     } else if (connection === 'open') {
       connectionState = 'connected';
+      currentQr = null;
       console.log('✅ WhatsApp connected!');
       if (PAIR_ONLY) {
         console.log('✅ Pairing complete. Credentials saved.');
@@ -798,6 +803,13 @@ app.get('/health', (req, res) => {
     uptime: process.uptime(),
     scriptHash: SCRIPT_HASH,
   });
+});
+
+// Pairing QR — a remote admin/dashboard polls this to render the QR instead of
+// scraping the terminal. Returns the current QR string while unpaired, null
+// once connected.
+app.get('/qr', (req, res) => {
+  res.json({ qr: currentQr, status: connectionState });
 });
 
 // Start
